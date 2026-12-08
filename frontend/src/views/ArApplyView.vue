@@ -233,6 +233,7 @@
 import { computed, ref, onMounted, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRoute } from 'vue-router'
+import { apiFetch } from '@/utils/apiFetch'
 
 const route = useRoute()
 
@@ -290,14 +291,14 @@ const loadingAll = computed(() => loadingCandidates.value || loadingApplies.valu
 // API helper
 // -----------------------------
 async function apiGet(url) {
-  const res = await fetch(url, { method: 'GET' })
+  const res = await apiFetch(url, { method: 'GET' })
   const json = await res.json().catch(() => ({}))
   if (!res.ok || json?.ok === false) throw new Error(json?.msg || `HTTP ${res.status}`)
   return json
 }
 
 async function apiPost(url, body) {
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body ?? {}),

@@ -496,11 +496,12 @@ import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
 import { ElMessage } from 'element-plus'
 import { fmtDateYMD } from '@/utils/include'
 import { useRouter } from 'vue-router'
+import { apiFetch as sharedApiFetch } from '@/utils/apiFetch'
 
 const router = useRouter()
 
 async function apiFetch(url, options = {}) {
-  const res = await fetch(url, {
+  const res = await sharedApiFetch(url, {
     headers: { 'Content-Type': 'application/json' },
     credentials: 'include',
     ...options

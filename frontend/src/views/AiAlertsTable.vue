@@ -141,7 +141,7 @@
 
 <script setup>
 import { ref, reactive, computed, onMounted } from 'vue'
-import axios from 'axios'
+import { apiFetch } from '@/utils/apiFetch'
 import { ElMessage } from 'element-plus'
 import { Search } from '@element-plus/icons-vue'
 
@@ -208,8 +208,9 @@ function buildParams() {
 async function loadList() {
   loading.value = true
   try {
-    const r = await axios.get('/api/ai/list/lines', { params: buildParams() })
-    rows.value = r.data?.data ?? []
+    const params = new URLSearchParams(Object.entries(buildParams()).filter(([, value]) => value !== undefined && value !== null && value !== ''))
+    const r = await apiGet(`/api/ai/list/lines?${params.toString()}`)
+    rows.value = r.data ?? []
     console.log('[ai_list] first row=', rows.value?.[0])
   } catch (e) {
     ElMessage.error(`讀取失敗: ${e?.message || e}`)
@@ -223,12 +224,12 @@ async function loadKpis() {
   loadingKpi.value = true
   try {
     // 出貨金額前10名客戶（by=ship）
-    const c = await axios.get('/api/ai/kpi/top-customers', { params: { top: 10, by: 'ship' } })
-    topCustomers.value = c.data?.data ?? []
+    const c = await apiGet('/api/ai/kpi/top-customers?top=10&by=ship')
+    topCustomers.value = c.data ?? []
 
     // 最暢銷產品前10名（by=amount 代表出貨金額；要數量就 by=qty）
-    const p = await axios.get('/api/ai/kpi/top-products', { params: { top: 10, by: 'amount' } })
-    topProducts.value = p.data?.data ?? []
+    const p = await apiGet('/api/ai/kpi/top-products?top=10&by=amount')
+    topProducts.value = p.data ?? []
   } catch (e) {
     ElMessage.error(`KPI 讀取失敗: ${e?.message || e}`)
     topCustomers.value = []
@@ -324,7 +325,7 @@ const invoices = ref([])
 
 // ✅ 走 Vite proxy：不要用 http://127.0.0.1:5000，避免 CORS
 async function apiGet(path) {
-  const res = await fetch(path, { method: 'GET' })
+  const res = await apiFetch(path, { method: 'GET' })
   const json = await res.json().catch(() => ({}))
   if (!res.ok || json?.ok === false) throw new Error(json?.msg || `HTTP ${res.status}`)
   return json

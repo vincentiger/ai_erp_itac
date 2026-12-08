@@ -265,7 +265,7 @@ import {
   fmtDateYMD,
 } from '@/utils/include'
 
-import axios from 'axios'
+import { apiFetch } from '@/utils/apiFetch'
 
 const router = useRouter()
 const customerInput = ref('')
@@ -406,14 +406,14 @@ async function submitAddReceipt() {
 }
 async function apiGet(path) {
   const url = `${API_BASE}${path}`
-  const res = await fetch(url, { method: 'GET' })
+  const res = await apiFetch(url, { method: 'GET' })
   const json = await res.json().catch(() => ({}))
   if (!res.ok || json?.ok === false) throw new Error(json?.msg || `HTTP ${res.status}`)
   return json
 }
 async function apiPost(path, body) {
   const url = `${API_BASE}${path}`
-  const res = await fetch(url, {
+  const res = await apiFetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', 'X-User': String(who.value) },
     body: JSON.stringify(body ?? {}),

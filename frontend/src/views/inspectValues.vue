@@ -554,17 +554,11 @@
 import { computed, reactive, onMounted } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
-import { apiFetch } from '@/utils/apiFetch'
+import { apiFetch, resolveApiUrl } from '@/utils/apiFetch'
 
 const BASE_URL = import.meta.env.BASE_URL || '/ai/'
-const api = (p) => {
-  const cleanBase = BASE_URL.endsWith('/') ? BASE_URL : BASE_URL + '/'
-  return `${window.location.origin}${cleanBase}api/${String(p || '').replace(/^\/+/, '')}`
-}
-const qetApi = (p) => {
-  const cleanBase = BASE_URL.endsWith('/') ? BASE_URL : `${BASE_URL}/`
-  return `${cleanBase}api/lab/qet/${String(p || '').replace(/^\/+/, '')}`
-}
+const api = (p) => resolveApiUrl(`/ai/api/${String(p || '').replace(/^\/+/, '')}`)
+const qetApi = (p) => resolveApiUrl(`/ai/api/lab/qet/${String(p || '').replace(/^\/+/, '')}`)
 const route = useRoute()
 const router = useRouter()
 const returnToPage = computed(() => String(route.query.from || '').trim())

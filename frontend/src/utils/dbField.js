@@ -1,6 +1,6 @@
-import { apiFetch } from '@/utils/apiFetch'
+import { apiFetch, resolveApiUrl } from '@/utils/apiFetch'
 
-const API_BASE = '/ai/api'
+const API_BASE = resolveApiUrl('/ai/api')
 
 const contextCache = new Map()
 

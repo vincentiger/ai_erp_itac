@@ -571,7 +571,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref, nextTick, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import MultiInputCard from '../components/MultiInputCard.vue'
-import { apiFetch } from '@/utils/apiFetch'
+import { apiFetch, resolveApiUrl } from '@/utils/apiFetch'
 import {
   buildFieldInputAttrs,
   clampText,
@@ -580,7 +580,7 @@ import {
   normalizeRecordByContext,
 } from '@/utils/dbField'
 
-const API_BASE = '/ai/api'
+const API_BASE = resolveApiUrl('/ai/api')
 const router = useRouter()
 const loading = ref(true)
 const saving = ref(false)

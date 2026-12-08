@@ -1,8 +1,9 @@
-const API_BASE = (import.meta.env.BASE_URL || '/').replace(/\/?$/, '/')
-const api = (p) => `${window.location.origin}${API_BASE}${String(p).replace(/^\/+/, '')}`
+import { apiFetch, resolveApiUrl } from '@/utils/apiFetch'
+
+const api = (p) => resolveApiUrl(String(p).replace(/^\/+/, '/'))
 
 async function fetchJson(url, options) {
-  const resp = await fetch(url, {
+  const resp = await apiFetch(url, {
     credentials: 'include',
     ...options,
     headers: {

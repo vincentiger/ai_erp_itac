@@ -741,12 +741,13 @@
 import { reactive, ref, onMounted, onUnmounted, computed, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { useRoute, useRouter } from 'vue-router'
+import { apiFetch, resolveApiUrl } from '@/utils/apiFetch'
 
 // URL Helper
 const BASE_URL = import.meta.env.BASE_URL || '/ai/'
 const api = (p) => {
   const cleanBase = BASE_URL.endsWith('/') ? BASE_URL : BASE_URL + '/'
-  return `${cleanBase}api/${String(p || '').replace(/^\/+/, '')}`
+  return resolveApiUrl(`${cleanBase}api/${String(p || '').replace(/^\/+/, '')}`)
 }
 const router = useRouter()
 const route = useRoute()

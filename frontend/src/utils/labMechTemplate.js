@@ -1,7 +1,8 @@
 // C:\ai_erp\frontend\src\utils\labMechTemplate.js
 // LabMech 模板系統 API
+import { apiFetch, resolveApiUrl } from '@/utils/apiFetch'
 
-const api = (path) => `/ai/api/${String(path).replace(/^\/+/, '')}`
+const api = (path) => resolveApiUrl(`/ai/api/${String(path).replace(/^\/+/, '')}`)
 
 
 // -----------------------------------------
@@ -9,8 +10,7 @@ const api = (path) => `/ai/api/${String(path).replace(/^\/+/, '')}`
 // -----------------------------------------
 async function fetchJson(url, options = {}) {
 
-  const resp = await fetch(url, {
-    credentials: 'include',
+  const resp = await apiFetch(url, {
     ...options,
     headers: {
       'Content-Type': 'application/json',

@@ -1,7 +1,7 @@
 // frontend/src/api/labMech.js
-import { apiFetch } from '@/utils/apiFetch'
+import { apiFetch, resolveApiUrl } from '@/utils/apiFetch'
 
-const api = (path) => `/ai/api/${String(path).replace(/^\/+/, '')}`
+const api = (path) => resolveApiUrl(`/ai/api/${String(path).replace(/^\/+/, '')}`)
 // --- fetch helpers ---
 async function fetchJson(url, options) {
   const resp = await apiFetch(url, {
@@ -46,9 +46,7 @@ async function safeJson(r) {
 ================================ */
 
 export async function fetchLabMechTemplate() {
-  const r = await fetch(api('lab/mech/template'), {
-    credentials: 'include'
-  })
+  const r = await apiFetch(api('lab/mech/template'))
   return safeJson(r)
 }
 

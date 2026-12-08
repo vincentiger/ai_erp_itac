@@ -238,6 +238,20 @@ if errorlevel 8 (
 >> "%LOG_FILE%" echo deployment copied
 
 echo.
+echo [4/5] Remove backend source after runtime verification...
+if exist "%STAGING_DIR%\runtime.manifest.json" (
+    if exist "%ROOT%\backend\server.pyc" (
+        for /r "%ROOT%\backend" %%F in (*.py) do del /f /q "%%F" >nul 2>&1
+        >> "%LOG_FILE%" echo removed backend Python source after compiled runtime verification
+    ) else (
+        echo [ERROR] Runtime manifest found but compiled backend entry is missing.
+        >> "%LOG_FILE%" echo runtime source removal skipped: backend\server.pyc missing
+        pause
+        exit /b 1
+    )
+)
+
+echo.
 echo [4/5] Remove stale realtime compiled module...
 if exist "%ROOT%\backend\routes\realtime.cp310-win_amd64.pyd" (
     del /f /q "%ROOT%\backend\routes\realtime.cp310-win_amd64.pyd" >nul 2>&1

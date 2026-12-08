@@ -8,6 +8,8 @@ set "BE=%ROOT%\backend"
 set "PY_EXE="
 set "PY_MODE="
 set "PY_LABEL="
+set "SERVER_ENTRY=backend\server.py"
+if not exist "%BE%\server.py" if exist "%BE%\server.pyc" set "SERVER_ENTRY=backend\server.pyc"
 
 call :PICK_PYTHON "%ROOT%\.venv_local\Scripts\python.exe"
 call :PICK_PYTHON "%ROOT%\.venv\Scripts\python.exe"
@@ -44,9 +46,9 @@ set "PYTHONPATH=%ROOT%\backend"
 set "USE_SOCKETIO=0"
 set "HTTP_PORT=8080"
 if /I "%PY_MODE%"=="exe" (
-  "%PY_EXE%" backend\server.py
+  "%PY_EXE%" %SERVER_ENTRY%
 ) else (
-  py -3.10 backend\server.py
+  py -3.10 %SERVER_ENTRY%
 )
 set "EXIT_CODE=%ERRORLEVEL%"
 

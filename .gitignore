@@ -42,6 +42,8 @@ _tmp/
 
 tmp/
 .tmp/
+_customer_runtime_stage/
+customer-runtime.zip
 
 # =========================
 # Backup

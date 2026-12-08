@@ -11,6 +11,42 @@
   background: #ffffff !important;
 }
 
+/* ChatGPT-style sidebar collapse: hide the whole rail, not just its labels. */
+.dashboard-view .white-sidebar {
+  position: relative;
+  transition: width 0.22s ease;
+  overflow: visible;
+}
+
+.dashboard-view .white-sidebar.is-collapsed {
+  width: 0 !important;
+  min-width: 0 !important;
+  flex-basis: 0 !important;
+  overflow: hidden;
+  border: 0 !important;
+}
+
+.dashboard-view .sidebar-header-toggle {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.78);
+  color: #719e14;
+  box-shadow: 0 2px 7px rgba(15, 23, 42, 0.1);
+  transition: background-color 0.2s ease, color 0.2s ease, transform 0.2s ease;
+}
+
+.dashboard-view .sidebar-header-toggle:hover {
+  background: #91c51b;
+  color: #ffffff;
+  transform: scale(1.06);
+}
+
 /* 移除 el-menu 預設邊框 */
 .dashboard-view .custom-white-menu,
 .dashboard-view .custom-white-menu.el-menu,
@@ -160,6 +196,7 @@
    ========================= */
 @media (max-width: 1023px) {
   .dashboard-view .white-sidebar {
+    width: 250px !important;
     position: fixed !important;
     top: 0;
     left: 0;
@@ -173,6 +210,11 @@
 
   .dashboard-view .white-sidebar:not(.mobile-active) {
     transform: translateX(-100%) !important;
+  }
+  .dashboard-view .white-sidebar.is-collapsed {
+    width: 250px !important;
+    min-width: 250px !important;
+    flex-basis: 250px !important;
   }
   .dashboard-view .white-sidebar.mobile-active {
     transform: translateX(0) !important;

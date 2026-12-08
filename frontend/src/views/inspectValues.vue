@@ -376,12 +376,12 @@
                   :disabled="!isSupervisorUser"
                   @change="updateStandardValue(currentItem)"
                 >
-                  <el-option label="度數" value="°" />
                   <el-option label="mm" value="mm" />
                   <el-option label="inch" value="inch" />
                   <el-option label="OK/NG" value="OK/NG" />
                   <el-option label="Go/NoGo" value="Go/NoGo" />
                   <el-option label="REF" value="REF" />
+                <el-option label="度數" value="°" />
                 </el-select>
               </div>
             </el-form-item>
@@ -411,22 +411,6 @@
               />
             </el-form-item>
 
-            <el-form-item label="最小值 / 最大值">
-              <div class="flex gap-2 w-full">
-                <el-input v-db-limit
-                  v-model="currentItem.min_value"
-                  placeholder="最小值"
-                  inputmode="decimal"
-                  readonly
-                />
-                <el-input v-db-limit
-                  v-model="currentItem.max_value"
-                  placeholder="最大值"
-                  inputmode="decimal"
-                  readonly
-                />
-              </div>
-            </el-form-item>
           </div>
 
           <!-- 貼上區 -->
@@ -656,7 +640,7 @@ function createItem(seqNo = 1, measureCount = 20) {
     std_value: '',
     std_min: '',
     std_max: '',
-    std_unit: '°',
+    std_unit: 'mm',
     actual_value: '',
     min_value: '',
     max_value: '',
@@ -1271,7 +1255,7 @@ function handleStandardMinInput(item) {
 function parseMaxMinValue(raw) {
   const text = String(raw || '').trim()
   if (!text) return { maxValue: '', minValue: '' }
-  if (!/[\/／－–—~～至]/.test(text)) return { maxValue: '', minValue: '' }
+  if (!/[\/／－–—~～至]/.test(text)) return { maxValue: text, minValue: text }
   const normalized = text.replace(/[－–—~～至]/g, '/')
   const parts = normalized.split('/').map(x => x.trim()).filter(Boolean)
   if (parts.length >= 2) {

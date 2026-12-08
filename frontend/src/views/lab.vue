@@ -546,11 +546,18 @@
               </div>
             </el-card>
 
-            <el-card v-if="showQuotationFields" shadow="never">
-              <template #header><div class="font-semibold">7) 報價資訊</div></template>
+            <el-card v-if="showQuotationFields && isSupervisorUser" shadow="never">
+              <template #header>
+                <div class="flex items-center justify-between gap-3">
+                  <div class="font-semibold">7) 報價資訊（主管）</div>
+                  <el-button size="small" type="success" :loading="state.quoteExporting" @click="exportQuoteDocx">
+                    生成報價單
+                  </el-button>
+                </div>
+              </template>
               <el-form :model="form" label-position="top" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <el-form-item label="幣別">
-                  <el-select v-model="form.quote_currency" placeholder="請選擇幣別" class="w-full">
+                  <el-select v-model="form.quote_currency" placeholder="請選擇幣別" class="w-full" @change="reloadQuotePrices">
                     <el-option
                       v-for="item in quoteCurrencyOptions"
                       :key="item.value"
@@ -559,7 +566,7 @@
                     />
                   </el-select>
                 </el-form-item>
-                <el-form-item label="報價金額">
+                <el-form-item label="報價總額">
                   <el-input-number
                     v-model="form.quote_amount"
                     class="w-full"
@@ -569,6 +576,32 @@
                     controls-position="right"
                   />
                 </el-form-item>
+                <div class="sm:col-span-2 border rounded-xl p-3">
+                  <div class="flex items-center justify-between mb-2">
+                    <div class="font-semibold">檢查項目固定單價</div>
+                    <el-checkbox v-model="form.quote_total_manual">手動修改總價</el-checkbox>
+                  </div>
+                  <div v-if="quoteItems.length" class="space-y-2">
+                    <div v-for="item in quoteItems" :key="item.item_id" class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+                      <div class="sm:col-span-6 text-sm">{{ item.item_name }}</div>
+                      <div class="sm:col-span-6">
+                        <el-input-number
+                          v-model="item.unit_price"
+                          class="w-full"
+                          :min="0"
+                          :precision="2"
+                          :step="100"
+                          controls-position="right"
+                          @change="onQuoteItemPriceChanged"
+                        />
+                      </div>
+                    </div>
+                    <div class="text-right text-sm text-slate-500">
+                      項目合計：{{ form.quote_currency || 'TWD' }} {{ quoteItemsTotal.toLocaleString('zh-TW', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }}
+                    </div>
+                  </div>
+                  <div v-else class="text-sm text-slate-500">請先選擇試驗項目。</div>
+                </div>
               </el-form>
             </el-card>
           </div>
@@ -1041,6 +1074,7 @@ function createBlankLabForm() {
   },
   test_method_map: {},
   test_method_by_name: {},
+  quoteExporting: false,
   hardness_inspection_standards: {
     core: '',
     surface: '',
@@ -1105,11 +1139,19 @@ function createBlankLabForm() {
   sample_return: '不需要取回',
   quote_currency: '',
   quote_amount: null,
+  quote_total_manual: false,
+  quote_items: [],
   }
 }
 
 const form = reactive(createBlankLabForm())
 const customerOptions = computed(() => state.customers)
+const quoteItems = computed(() => Array.isArray(form.quote_items) ? form.quote_items : [])
+const quoteItemsTotal = computed(() => quoteItems.value.reduce((sum, item) => {
+  const price = Number(item?.unit_price)
+  return sum + (Number.isFinite(price) && price >= 0 ? price : 0)
+}, 0))
+const quotePriceDefaults = reactive({})
 
 function openManualPdf(fileName) {
   if (!fileName) return
@@ -1184,6 +1226,8 @@ function assignFormValues(values = {}) {
     report_no: String(values.report_no || form.report_no || ''),
     tests: normalizeTestBucket(values.tests || form.tests),
     test_method_map: normalizeTestMethodMap(values.test_method_map || form.test_method_map),
+    quote_items: Array.isArray(values.quote_items) ? values.quote_items.map(item => ({ ...item })) : [],
+    quote_total_manual: Boolean(values.quote_total_manual || (values.quote_amount != null && !Array.isArray(values.quote_items))),
     production_unit: values.production_unit || 'PCS',
     sample_unit: values.sample_unit || 'PCS',
     hardness_inspection_standards: {
@@ -1223,6 +1267,87 @@ function assignFormValues(values = {}) {
   syncCurrentSharedOptionValues()
   state.persistedStatusCode = normalizeStatusCode(form.status_code)
   state.lastStatusCode = state.persistedStatusCode
+}
+
+function selectedQuoteConfigItems() {
+  const selected = []
+  for (const cate of state.testConfigCategories || []) {
+    for (const item of cate.items || []) {
+      const isSelected = cate.key === 'other'
+        ? Array.isArray(form.tests?.other) && form.tests.other.includes('其他')
+        : isTestItemSelected(cate.key, item.name)
+      if (isSelected && !selected.some(x => String(x.item_id) === String(item.item_id))) {
+        selected.push({ item_id: item.item_id, item_name: item.name, category: cate.key })
+      }
+    }
+  }
+  return selected
+}
+
+function syncQuoteItemsFromSelection() {
+  if (!showQuotationFields.value || !isSupervisorUser.value) return
+  const selected = selectedQuoteConfigItems()
+  if (!selected.length && quoteItems.value.length) return
+  const existing = new Map(quoteItems.value.map(item => [String(item.item_id), item]))
+  form.quote_items = selected.map(item => {
+    const old = existing.get(String(item.item_id)) || {}
+    const defaultPrice = quotePriceDefaults[String(item.item_id)]
+    const oldPrice = Number(old.unit_price)
+    const unitPrice = Number.isFinite(oldPrice) ? oldPrice : (Number.isFinite(defaultPrice) ? defaultPrice : null)
+    return { ...item, currency: form.quote_currency || 'TWD', unit_price: unitPrice }
+  })
+  if (!form.quote_total_manual) form.quote_amount = quoteItemsTotal.value
+}
+
+async function loadQuotePrices() {
+  if (!showQuotationFields.value || !isSupervisorUser.value) return
+  const currency = String(form.quote_currency || 'TWD').trim() || 'TWD'
+  try {
+    const resp = await fetch(api(`lab/quote/prices?currency=${encodeURIComponent(currency)}`), { credentials: 'include' })
+    const json = await resp.json().catch(() => ({}))
+    if (!resp.ok || json?.ok === false) throw new Error(json?.msg || `HTTP ${resp.status}`)
+    for (const key of Object.keys(quotePriceDefaults)) delete quotePriceDefaults[key]
+    for (const row of Array.isArray(json.rows) ? json.rows : []) quotePriceDefaults[String(row.item_id)] = Number(row.unit_price)
+    syncQuoteItemsFromSelection()
+  } catch (e) {
+    console.error('[lab] quote price load error:', e)
+  }
+}
+
+function onQuoteItemPriceChanged() {
+  if (!form.quote_total_manual) form.quote_amount = quoteItemsTotal.value
+}
+
+async function exportQuoteDocx() {
+  if (!state.formId) {
+    const saved = await saveDraftReal({ refresh: false })
+    if (!saved || !state.formId) return
+  } else {
+    const saved = await saveDraftReal({ refresh: false })
+    if (!saved) return
+  }
+  state.quoteExporting = true
+  try {
+    const resp = await fetch(api(`lab/instances/${encodeURIComponent(state.formId)}/quote-docx`), {
+      method: 'POST', credentials: 'include'
+    })
+    if (!resp.ok) {
+      const json = await resp.json().catch(() => ({}))
+      throw new Error(json?.msg || `HTTP ${resp.status}`)
+    }
+    const blob = await resp.blob()
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = `${form.lab_no || '報價單'}.docx`
+    a.click()
+    URL.revokeObjectURL(url)
+    ElMessage.success('報價單已生成')
+  } catch (e) {
+    ElMessage.error(e.message || '報價單生成失敗')
+  } finally {
+    state.quoteExporting = false
+  }
 }
 
 async function resetFormForNew() {
@@ -1351,6 +1476,31 @@ async function ensureTemplateId() {
   state.templateId = json.template_id
   localStorage.setItem('lab_template_id', json.template_id)
   return json.template_id
+}
+
+function isDuplicateLabNoError(message) {
+  const text = String(message || '')
+  return /UX_myInstance_lab_no|重複的索引鍵|duplicate key|SQLSTATE\s*23000|\(2601\)/i.test(text)
+}
+
+async function ensureNewLabNoAvailable() {
+  for (let attempt = 0; attempt < 10; attempt += 1) {
+    const labNo = String(form.lab_no || '').trim()
+    if (!labNo) return
+
+    const resp = await fetch(api(`lab/instances/search?lab_no=${encodeURIComponent(labNo)}&limit=1`), {
+      credentials: 'include'
+    })
+    const json = await resp.json().catch(() => ({}))
+    if (!resp.ok || json?.ok === false) {
+      throw new Error(json?.msg || '檢查委託編號失敗')
+    }
+
+    const rows = Array.isArray(json.rows) ? json.rows : []
+    if (!rows.some((row) => String(row?.lab_no || '').trim() === labNo)) return
+    syncStatusGeneratedNumbers(true)
+  }
+  throw new Error('無法取得未重複的委託編號，請重新整理後再試')
 }
 
 async function loadSavedForm() {
@@ -1675,23 +1825,30 @@ async function saveDraftReal(options = {}) {
       ensureSharedOption('rule_spec', form.report?.rule_spec),
     ])
 
-    const templateId = await ensureTemplateId()
     const isUpdate = Boolean(state.formId)
-    const payload = {
-      template_id: templateId,
-      values: { ...form }
-    }
+    const templateId = await ensureTemplateId()
     const url = isUpdate ? api(`lab/instances/${state.formId}`) : api('lab/instances/')
-    const resp = await fetch(url, {
-      method: isUpdate ? 'PUT' : 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(payload),
-      credentials: 'include'
-    })
+    let json = null
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      if (!isUpdate) await ensureNewLabNoAvailable()
 
-    const json = await resp.json()
+      const payload = {
+        template_id: templateId,
+        values: { ...form }
+      }
+      const resp = await fetch(url, {
+        method: isUpdate ? 'PUT' : 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        credentials: 'include'
+      })
+      json = await resp.json().catch(() => ({}))
 
-    if (!json.ok) {
+      if (json.ok) break
+      if (!isUpdate && isDuplicateLabNoError(json.msg) && attempt < 2) {
+        syncStatusGeneratedNumbers(true)
+        continue
+      }
       throw new Error(json.msg || '儲存失敗')
     }
 
@@ -2353,6 +2510,11 @@ onMounted(async () => {
     await syncFormIdFromRoute()
   }
   syncAllTestMethods()
+  if (showQuotationFields.value && isSupervisorUser.value) {
+    form.quote_currency = form.quote_currency || 'TWD'
+    await loadQuotePrices()
+    syncQuoteItemsFromSelection()
+  }
   await refreshLabNoPreview()
 })
 
@@ -2377,6 +2539,11 @@ watch(
     const sourceFormId = String(copyFrom || importFormId || '').trim()
     if (sourceFormId) await importLabFormFrom(sourceFormId)
   }
+)
+
+watch(
+  () => JSON.stringify(form.tests),
+  () => syncQuoteItemsFromSelection()
 )
 </script>
 

@@ -1,0 +1,208 @@
+worker_processes 1;
+
+events {
+    worker_connections 1024;
+}
+
+http {
+    include       mime.types;
+    default_type  application/octet-stream;
+    sendfile      on;
+    server_tokens off;
+    client_max_body_size 50m;
+
+    client_body_temp_path temp/client_body_temp;
+    proxy_temp_path       temp/proxy_temp;
+    fastcgi_temp_path     temp/fastcgi_temp;
+    uwsgi_temp_path       temp/uwsgi_temp;
+    scgi_temp_path        temp/scgi_temp;
+
+    server {
+        listen       81;
+        server_name  _;
+
+        root   html;
+        index  index.html;
+
+        access_log logs/access.log;
+        error_log  logs/error.log;
+
+        location = /nginx-health {
+            default_type text/plain;
+            return 200 "ok\n";
+        }
+
+        location /ai/socket.io/ {
+            proxy_pass http://127.0.0.1:8080/socket.io/;
+            proxy_http_version 1.1;
+
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "upgrade";
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Port 81;
+
+            proxy_read_timeout 600s;
+            proxy_send_timeout 600s;
+        }
+
+        location /ai/api/lab/ {
+            proxy_pass http://127.0.0.1:8080/lab/;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Port 81;
+        }
+
+        location = /ai/api/customer/list {
+            proxy_pass http://127.0.0.1:8080/ai/api/customer/list;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Port 81;
+        }
+
+        location /ai/api/ {
+            proxy_pass http://127.0.0.1:8080/api/;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Port 81;
+        }
+
+        location /api/ {
+            proxy_pass http://127.0.0.1:8080/api/;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto $scheme;
+            proxy_set_header X-Forwarded-Port 81;
+        }
+
+        location /ai/ {
+            try_files $uri $uri/ /ai/index.html;
+        }
+
+        location / {
+            proxy_pass http://10.99.10.199:80;
+            proxy_http_version 1.1;
+
+            proxy_set_header Host www.chtaiwan.tw;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto http;
+            proxy_set_header X-Forwarded-Port 81;
+
+            proxy_read_timeout 600s;
+            proxy_send_timeout 600s;
+        }
+    }
+
+    server {
+        listen       443 ssl;
+        server_name  www.chtaiwan.tw chtaiwan.tw;
+
+        root   html;
+        index  index.html;
+
+        access_log logs/ssl-access.log;
+        error_log  logs/ssl-error.log;
+
+        ssl_certificate
+            C:/ai_erp_itac/nginx/ssl/fullchain.pem;
+
+        ssl_certificate_key
+            C:/ai_erp_itac/nginx/ssl/private-key.pem;
+
+        ssl_protocols TLSv1.2 TLSv1.3;
+        ssl_prefer_server_ciphers on;
+
+        location = /nginx-health {
+            default_type text/plain;
+            return 200 "ok\n";
+        }
+
+        location /ai/socket.io/ {
+            proxy_pass http://127.0.0.1:8080/socket.io/;
+            proxy_http_version 1.1;
+
+            proxy_set_header Upgrade $http_upgrade;
+            proxy_set_header Connection "upgrade";
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-Port 443;
+
+            proxy_read_timeout 600s;
+            proxy_send_timeout 600s;
+        }
+
+        location /ai/api/lab/ {
+            proxy_pass http://127.0.0.1:8080/lab/;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-Port 443;
+        }
+
+        location = /ai/api/customer/list {
+            proxy_pass http://127.0.0.1:8080/ai/api/customer/list;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-Port 443;
+        }
+
+        location /ai/api/ {
+            proxy_pass http://127.0.0.1:8080/api/;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-Port 443;
+        }
+
+        location /api/ {
+            proxy_pass http://127.0.0.1:8080/api/;
+
+            proxy_set_header Host $host;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-Port 443;
+        }
+
+        location /ai/ {
+            try_files $uri $uri/ /ai/index.html;
+        }
+
+        location / {
+            proxy_pass http://10.99.10.199:80;
+            proxy_http_version 1.1;
+
+            proxy_set_header Host www.chtaiwan.tw;
+            proxy_set_header X-Real-IP $remote_addr;
+            proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+            proxy_set_header X-Forwarded-Proto https;
+            proxy_set_header X-Forwarded-Port 443;
+
+            proxy_read_timeout 600s;
+            proxy_send_timeout 600s;
+        }
+    }
+}

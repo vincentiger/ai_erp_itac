@@ -27,6 +27,12 @@ if not exist "%STATIC%\index.html" (
 )
 
 if not exist "%ROOT%\logs" mkdir "%ROOT%\logs"
+if not exist "%NGINX_DIR%\temp" mkdir "%NGINX_DIR%\temp"
+if not exist "%NGINX_DIR%\temp\client_body_temp" mkdir "%NGINX_DIR%\temp\client_body_temp"
+if not exist "%NGINX_DIR%\temp\proxy_temp" mkdir "%NGINX_DIR%\temp\proxy_temp"
+if not exist "%NGINX_DIR%\temp\fastcgi_temp" mkdir "%NGINX_DIR%\temp\fastcgi_temp"
+if not exist "%NGINX_DIR%\temp\uwsgi_temp" mkdir "%NGINX_DIR%\temp\uwsgi_temp"
+if not exist "%NGINX_DIR%\temp\scgi_temp" mkdir "%NGINX_DIR%\temp\scgi_temp"
 for /f "usebackq delims=" %%H in (`powershell -NoProfile -ExecutionPolicy Bypass -Command "(Get-FileHash -Algorithm SHA256 '%~f0').Hash"`) do set "STARTUP_BAT_HASH=%%H"
 echo [VERSION] startup.bat sha256=!STARTUP_BAT_HASH!
 >> "%STARTUP_LOG%" echo [%DATE% %TIME%] startup.bat sha256=!STARTUP_BAT_HASH!
@@ -68,6 +74,10 @@ start "" "%NGINX_DIR%\nginx.exe" -p "%NGINX_DIR%" -c "conf\nginx.conf"
 
 echo [2/2] Starting backend...
 start "AI ERP Backend" cmd /k ""%BACKEND%\start_backend.bat""
+if exist "%ROOT%\tools\ITAC-ServiceWatchdog.ps1" (
+  start "" /b powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "%ROOT%\tools\ITAC-ServiceWatchdog.ps1" -Root "%ROOT%"
+  >> "%STARTUP_LOG%" echo started service watchdog
+)
 
 call :OPEN_LOGIN
 
@@ -96,8 +106,8 @@ if exist "%ProgramFiles%\Google\Chrome\Application\chrome.exe" set "CHROME_EXE=%
 if not defined CHROME_EXE if exist "%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe" set "CHROME_EXE=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"
 if not defined CHROME_EXE if exist "%LocalAppData%\Google\Chrome\Application\chrome.exe" set "CHROME_EXE=%LocalAppData%\Google\Chrome\Application\chrome.exe"
 if defined CHROME_EXE (
-  start "" "%CHROME_EXE%" --new-window "http://127.0.0.1:81/ai/#/login?account=sys&password=1120"
+  start "" "%CHROME_EXE%" --new-window "https://www.chtaiwan.tw/ai/#/login?account=winnie&password=w19800828"
 ) else (
-  start "" "http://127.0.0.1:81/ai/#/login?account=sys&password=1120"
+  start "" "https://www.chtaiwan.tw/ai/#/login?account=winnie&password=w19800828"
 )
 goto :eof

@@ -158,7 +158,7 @@
         </el-card>
 
         <!-- 心部硬度 -->
-        <el-card v-if="shouldShowSection('carburizing_depth')" shadow="never" class="mb-4">
+        <el-card v-if="shouldShowSection('core_hardness')" shadow="never" class="mb-4">
           <template #header>
             <div class="flex items-center justify-between">
               <div class="font-semibold">一．心部硬度</div>

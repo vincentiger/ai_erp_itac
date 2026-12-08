@@ -144,16 +144,21 @@
 
           <div>
             <label class="block text-xs font-semibold text-slate-600 mb-1">國家</label>
-            <select
+            <el-select
               data-voice="country"
-              class="w-full h-12 px-3 rounded-xl border border-slate-200 bg-white"
+              class="w-full"
               v-model="form.country"
+              filterable
+              clearable
+              placeholder="請選擇"
             >
-              <option value="">請選擇</option>
-              <option v-for="o in options.country" :key="o.value" :value="o.value">
-                {{ o.label }}
-              </option>
-            </select>
+              <el-option
+                v-for="o in options.country"
+                :key="o.value"
+                :label="o.label"
+                :value="o.value"
+              />
+            </el-select>
           </div>
 
           <div>

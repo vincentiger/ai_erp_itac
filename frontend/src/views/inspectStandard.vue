@@ -304,12 +304,12 @@
                 class="standard-unit-select"
                 @change="updateStandardValue(currentItem)"
               >
-                <el-option label="度數" value="°" />
                 <el-option label="mm" value="mm" />
                 <el-option label="inch" value="inch" />
                 <el-option label="OK/NG" value="OK/NG" />
                 <el-option label="Go/NoGo" value="Go/NoGo" />
                 <el-option label="REF" value="REF" />
+                <el-option label="度數" value="°" />
               </el-select>
             </div>
           </el-form-item>
@@ -441,7 +441,7 @@ function createItem(seqNo = 1, measureCount = 20) {
     std_value: '',
     std_min: '',
     std_max: '',
-    std_unit: '°',
+    std_unit: 'mm',
     actual_value: '',
     min_value: '',
     max_value: '',

@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
+import tempfile
 from datetime import datetime
+from pathlib import Path
 
-from flask import Blueprint, current_app, jsonify, request, send_from_directory
+from flask import Blueprint, current_app, jsonify, request, send_file, send_from_directory
 from werkzeug.utils import secure_filename
 from utils.lab_export_signature import validate_export_signature
+from services.lab_quote_docx import build_quote_docx
 
 try:
     from flask_jwt_extended import get_jwt, get_jwt_identity, jwt_required
@@ -245,6 +249,156 @@ def _is_manager() -> bool:
                 conn.close()
         except Exception:
             pass
+
+
+def _ensure_quote_price_table(conn) -> None:
+    conn.cursor().execute(
+        """
+        IF OBJECT_ID(N'dbo.lab_quote_item_price', N'U') IS NULL
+        BEGIN
+            CREATE TABLE dbo.lab_quote_item_price (
+                id INT IDENTITY(1,1) NOT NULL PRIMARY KEY,
+                item_id INT NOT NULL,
+                item_name NVARCHAR(200) NOT NULL,
+                currency VARCHAR(10) NOT NULL,
+                unit_price DECIMAL(18,2) NOT NULL CONSTRAINT DF_lab_quote_item_price_unit_price DEFAULT(0),
+                active BIT NOT NULL CONSTRAINT DF_lab_quote_item_price_active DEFAULT(1),
+                created_at DATETIME NOT NULL CONSTRAINT DF_lab_quote_item_price_created_at DEFAULT(GETDATE()),
+                updated_at DATETIME NOT NULL CONSTRAINT DF_lab_quote_item_price_updated_at DEFAULT(GETDATE()),
+                CONSTRAINT UQ_lab_quote_item_price_item_currency UNIQUE(item_id, currency)
+            );
+        END
+        """
+    )
+
+
+@bp.get("/quote/prices")
+@jwt_required()
+def quote_prices():
+    if not _is_manager():
+        return jsonify({"ok": False, "msg": "只有主管可以設定報價"}), 403
+    currency = _safe_str(request.args.get("currency"), "TWD").upper()[:10] or "TWD"
+    conn = None
+    try:
+        conn = _get_conn()
+        _ensure_quote_price_table(conn)
+        rows = conn.cursor().execute(
+            """
+            SELECT item_id, item_name, currency, unit_price, active
+              FROM dbo.lab_quote_item_price
+             WHERE currency = ?
+             ORDER BY item_name, item_id
+            """,
+            (currency,),
+        ).fetchall()
+        conn.commit()
+        return jsonify({
+            "ok": True,
+            "currency": currency,
+            "rows": [
+                {"item_id": int(r[0]), "item_name": _safe_str(r[1]), "currency": _safe_str(r[2]),
+                 "unit_price": float(r[3] or 0), "active": bool(r[4])}
+                for r in rows
+            ],
+        })
+    except Exception as e:
+        try:
+            if conn:
+                conn.rollback()
+        except Exception:
+            pass
+        return jsonify({"ok": False, "msg": str(e)}), 500
+    finally:
+        if conn:
+            conn.close()
+
+
+@bp.put("/quote/prices")
+@jwt_required()
+def update_quote_price():
+    if not _is_manager():
+        return jsonify({"ok": False, "msg": "只有主管可以設定報價"}), 403
+    body = request.get_json(silent=True) or {}
+    try:
+        item_id = int(body.get("item_id"))
+        unit_price = float(body.get("unit_price"))
+    except (TypeError, ValueError):
+        return jsonify({"ok": False, "msg": "item_id 與單價格式錯誤"}), 400
+    item_name = _safe_str(body.get("item_name"))
+    currency = _safe_str(body.get("currency"), "TWD").upper()[:10] or "TWD"
+    if item_id <= 0 or not item_name or unit_price < 0:
+        return jsonify({"ok": False, "msg": "檢查項目與單價必須有效"}), 400
+    active = 1 if body.get("active", True) else 0
+    conn = None
+    try:
+        conn = _get_conn()
+        _ensure_quote_price_table(conn)
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT TOP 1 id FROM dbo.lab_quote_item_price WHERE item_id = ? AND currency = ?",
+            (item_id, currency),
+        )
+        row = cur.fetchone()
+        if row:
+            cur.execute(
+                """UPDATE dbo.lab_quote_item_price
+                      SET item_name = ?, unit_price = ?, active = ?, updated_at = GETDATE()
+                    WHERE id = ?""",
+                (item_name, unit_price, active, row[0]),
+            )
+        else:
+            cur.execute(
+                """INSERT INTO dbo.lab_quote_item_price
+                       (item_id, item_name, currency, unit_price, active)
+                       VALUES (?, ?, ?, ?, ?)""",
+                (item_id, item_name, currency, unit_price, active),
+            )
+        conn.commit()
+        return jsonify({"ok": True, "item_id": item_id, "currency": currency, "unit_price": unit_price})
+    except Exception as e:
+        try:
+            if conn:
+                conn.rollback()
+        except Exception:
+            pass
+        return jsonify({"ok": False, "msg": str(e)}), 500
+    finally:
+        if conn:
+            conn.close()
+
+
+@bp.post("/instances/<form_id>/quote-docx")
+@jwt_required()
+def export_quote_docx(form_id):
+    if not _is_manager():
+        return jsonify({"ok": False, "msg": "只有主管可以匯出報價單"}), 403
+    conn = None
+    try:
+        conn = _get_conn()
+        row = conn.cursor().execute(
+            "SELECT TOP 1 values_json FROM dbo.myInstance WHERE CONVERT(varchar(36), form_id) = ?",
+            (_safe_str(form_id),),
+        ).fetchone()
+        if not row or not row[0]:
+            return jsonify({"ok": False, "msg": "找不到委託單"}), 404
+        values = json.loads(row[0])
+        if not isinstance(values.get("quote_items"), list) or not values.get("quote_items"):
+            return jsonify({"ok": False, "msg": "請先設定報價項目"}), 400
+        for item in values["quote_items"]:
+            try:
+                price = float(item.get("unit_price"))
+            except (AttributeError, TypeError, ValueError):
+                price = -1
+            if price < 0:
+                return jsonify({"ok": False, "msg": f"檢查項目「{_safe_str(item.get('item_name'))}」尚未設定單價"}), 400
+        output = Path(tempfile.gettempdir()) / f"ITAC-quote-{_safe_str(form_id)}.docx"
+        build_quote_docx(values, output)
+        return send_file(output, as_attachment=True, download_name=f"{values.get('lab_no') or '報價單'}.docx")
+    except Exception as e:
+        return jsonify({"ok": False, "msg": f"報價單產生失敗：{e}"}), 500
+    finally:
+        if conn:
+            conn.close()
 
 
 def _next_running_no(cursor, code_key: str, ymd: str) -> int:

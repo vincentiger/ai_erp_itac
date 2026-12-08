@@ -11,7 +11,7 @@ import '@/assets/css/dashboard-view.css'
 import { useAiSpeech } from '@/utils/useAiSpeech.js'
 
 import { useLongSpeechInput } from '@/utils/useLongSpeechInput.js'
-import { ArrowLeftBold, Expand } from '@element-plus/icons-vue'
+import { ArrowLeftBold, Expand, Fold } from '@element-plus/icons-vue'
 import { createVoiceEngine } from '@/voice'
 import voiceRegistry from '@/voice/voice-registry.json'
 import { parseOrderVoice } from '@/utils/voiceOrderParser'
@@ -22,6 +22,12 @@ const voiceEngine = createVoiceEngine(voiceRegistry)
 
 const router = useRouter()
 const isMobileMenuOpen = ref(false)
+const isSidebarCollapsed = ref(localStorage.getItem('itac.sidebar.collapsed') === '1')
+
+function toggleSidebar() {
+  isSidebarCollapsed.value = !isSidebarCollapsed.value
+  localStorage.setItem('itac.sidebar.collapsed', isSidebarCollapsed.value ? '1' : '0')
+}
 
 function readCurrentUser() {
   try {
@@ -764,7 +770,7 @@ onUnmounted(() => {
       class="fixed inset-0 bg-black/20 z-[998] lg:hidden"
       @click="isMobileMenuOpen = false"
     ></div>
-    <el-aside width="250px"  :class="['white-sidebar', { 'mobile-active': isMobileMenuOpen }]" >
+    <el-aside :width="isSidebarCollapsed ? '0px' : '250px'" :class="['white-sidebar', { 'mobile-active': isMobileMenuOpen, 'is-collapsed': isSidebarCollapsed }]" >
       <div class="p-6 flex-none">
         <div class="flex items-center gap-4 group" style="text-align: center;">
             <img 
@@ -861,6 +867,17 @@ onUnmounted(() => {
               overflow-hidden"
       >
         <div class="flex items-center gap-3 min-w-0">
+          <el-button
+            class="sidebar-header-toggle"
+            :aria-label="isSidebarCollapsed ? '展開功能選單' : '收合功能選單'"
+            :title="isSidebarCollapsed ? '展開功能選單' : '收合功能選單'"
+            @click.stop="toggleSidebar"
+          >
+            <el-icon>
+              <Expand v-if="isSidebarCollapsed" />
+              <Fold v-else />
+            </el-icon>
+          </el-button>
           <!-- 返回 / 展開 按鈕 -->
           <el-button
             v-if="currentUrl"

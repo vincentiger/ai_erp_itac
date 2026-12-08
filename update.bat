@@ -31,6 +31,12 @@ if not exist "%RELEASE_ROOT%" mkdir "%RELEASE_ROOT%"
 if exist "%STAGING_DIR%" rmdir /s /q "%STAGING_DIR%"
 mkdir "%STAGING_DIR%"
 if not exist "%ROOT%\nginx\logs" mkdir "%ROOT%\nginx\logs"
+if not exist "%ROOT%\nginx\temp" mkdir "%ROOT%\nginx\temp"
+if not exist "%ROOT%\nginx\temp\client_body_temp" mkdir "%ROOT%\nginx\temp\client_body_temp"
+if not exist "%ROOT%\nginx\temp\proxy_temp" mkdir "%ROOT%\nginx\temp\proxy_temp"
+if not exist "%ROOT%\nginx\temp\fastcgi_temp" mkdir "%ROOT%\nginx\temp\fastcgi_temp"
+if not exist "%ROOT%\nginx\temp\uwsgi_temp" mkdir "%ROOT%\nginx\temp\uwsgi_temp"
+if not exist "%ROOT%\nginx\temp\scgi_temp" mkdir "%ROOT%\nginx\temp\scgi_temp"
 > "%LOG_FILE%" echo [%DATE% %TIME%] update started
 >> "%LOG_FILE%" echo ROOT=%ROOT%
 >> "%LOG_FILE%" echo RELEASE_ROOT=%RELEASE_ROOT%
@@ -210,17 +216,22 @@ if errorlevel 1 (
 echo.
 echo [3/5] Stop running app processes...
 taskkill /f /im nginx.exe /t >nul 2>&1
+for /f "skip=1" %%P in ('wmic process where "Name='cmd.exe' and CommandLine like '%%backend\\start_backend.bat%%'" get ProcessId') do if not "%%P"=="" taskkill /f /pid %%P /t >nul 2>&1
 taskkill /f /im python.exe /t >nul 2>&1
+timeout /t 2 /nobreak >nul
 >> "%LOG_FILE%" echo processes stopped
 
 echo.
 echo [4/5] Deploy files to installed root...
 robocopy "%STAGING_DIR%" "%ROOT%" /E /R:1 /W:1 ^
     /XD ".git" "release" "logs" "node_modules" "dist" "build" "__pycache__" ".venv" ".venv_local" ^
-    /XF ".env" "release.zip" "*.pyc" "*.pyo" "*.log" "*.bak" >nul
+    /XF ".env" "release.zip" "*.pyc" "*.pyo" "*.log" "*.bak" >> "%LOG_FILE%" 2>&1
+set "ROBOCOPY_EXIT=%ERRORLEVEL%"
+>> "%LOG_FILE%" echo deployment robocopy exit=!ROBOCOPY_EXIT!
 if errorlevel 8 (
     echo [ERROR] Deployment copy failed
-    >> "%LOG_FILE%" echo deployment failed robocopy exit=%ERRORLEVEL%
+    echo [ERROR] Check "%LOG_FILE%" for the failed file and robocopy details.
+    >> "%LOG_FILE%" echo deployment failed robocopy exit=!ROBOCOPY_EXIT!
     pause
     exit /b 1
 )

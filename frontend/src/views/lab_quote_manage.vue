@@ -16,6 +16,15 @@
             委託單報價維護
           </div>
           <div class="flex items-center gap-2 flex-wrap justify-end">
+            <button
+              v-if="isManager"
+              class="tool-btn"
+              type="button"
+              :disabled="priceLoading"
+              @click="togglePriceSettings"
+            >
+              {{ showPriceSettings ? '關閉價格設定' : '檢查項目價格設定' }}
+            </button>
             <input v-db-limit
               v-model="searchLabNo"
               class="input-field"
@@ -62,6 +71,32 @@
             </button>
           </div>
         </div>
+
+        <section v-if="showPriceSettings && isManager" class="px-4 py-4 border-b border-slate-200 bg-slate-50">
+          <div class="flex items-center justify-between gap-3 mb-3">
+            <div class="font-semibold text-slate-900">檢查項目預設單價</div>
+            <select v-model="priceCurrency" class="input-field" @change="loadPriceSettings">
+              <option v-for="item in currencyOptions" :key="item" :value="item">{{ item }}</option>
+            </select>
+          </div>
+          <div class="text-xs text-slate-500 mb-3">每個項目固定計價一次，不依樣品數量倍增；委託單內仍可修改帶出的單價與總價。</div>
+          <div class="table-scroll price-scroll">
+            <table class="grid-table w-full text-sm">
+              <thead class="sticky top-0 z-10 bg-slate-100 text-slate-600">
+                <tr><th class="th">分類</th><th class="th">檢查項目</th><th class="th">預設單價</th><th class="th">操作</th></tr>
+              </thead>
+              <tbody>
+                <tr v-for="row in priceRows" :key="row.item_id" class="tr">
+                  <td class="td">{{ row.category_label }}</td>
+                  <td class="td">{{ row.item_name }}</td>
+                  <td class="td"><input v-model.number="row.unit_price" type="number" min="0" step="0.01" class="price-input" /></td>
+                  <td class="td"><button class="tool-btn" type="button" :disabled="row.saving" @click="savePrice(row)">{{ row.saving ? '儲存中…' : '儲存' }}</button></td>
+                </tr>
+                <tr v-if="!priceLoading && priceRows.length === 0"><td class="px-3 py-6 text-center text-slate-500" colspan="4">沒有可設定的檢查項目</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
 
         <div class="table-scroll">
           <table class="grid-table w-full text-sm">
@@ -137,6 +172,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { apiFetch } from '@/utils/apiFetch'
+import { ElMessage } from 'element-plus'
 
 const router = useRouter()
 
@@ -151,6 +187,19 @@ const searchPartNo = ref('')
 const searchDrawingNo = ref('')
 const searchSampleSpec = ref('')
 const searchDate = ref('')
+const showPriceSettings = ref(false)
+const priceLoading = ref(false)
+const priceCurrency = ref('TWD')
+const priceRows = ref([])
+const currencyOptions = ['TWD', 'USD', 'CNY', 'EUR', 'JPY']
+const currentUser = computed(() => {
+  try { return JSON.parse(localStorage.getItem('user') || sessionStorage.getItem('user') || '{}') } catch { return {} }
+})
+const isManager = computed(() => {
+  const user = currentUser.value || {}
+  const text = [user?.role, user?.title, user?.authority_name, user?.authorityName, user?.dep].map(v => String(v || '')).join(' ')
+  return Number(user?.authority) === 12 || text.includes('主管') || Number(user?.dep_manager) === 1
+})
 
 const hasNext = computed(() => {
   if (total.value > 0) return page.value * pageSize.value < total.value
@@ -170,6 +219,61 @@ function quoteAmount(row) {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })
+}
+
+async function loadPriceSettings() {
+  if (!isManager.value) return
+  priceLoading.value = true
+  try {
+    const [configResp, priceResp] = await Promise.all([
+      apiFetch('/ai/api/lab/test-config'),
+      apiFetch(`/ai/api/lab/quote/prices?currency=${encodeURIComponent(priceCurrency.value)}`),
+    ])
+    const config = await configResp.json()
+    const prices = await priceResp.json()
+    if (!configResp.ok || config?.ok === false) throw new Error(config?.msg || '檢查項目載入失敗')
+    if (!priceResp.ok || prices?.ok === false) throw new Error(prices?.msg || '價格載入失敗')
+    const priceMap = new Map((prices.rows || []).map(row => [String(row.item_id), Number(row.unit_price || 0)]))
+    priceRows.value = (config.categories || []).flatMap(category => (category.items || []).map(item => ({
+      item_id: item.item_id,
+      item_name: item.name,
+      category_label: category.label,
+      unit_price: priceMap.has(String(item.item_id)) ? priceMap.get(String(item.item_id)) : null,
+      saving: false,
+    })))
+  } catch (e) {
+    console.error('[lab_quote_manage] price settings error:', e)
+    priceRows.value = []
+  } finally {
+    priceLoading.value = false
+  }
+}
+
+async function savePrice(row) {
+  if (!isManager.value) return
+  if (row.unit_price === null || row.unit_price === undefined || row.unit_price === '' || Number(row.unit_price) < 0) {
+    ElMessage.warning('請輸入有效單價')
+    return
+  }
+  row.saving = true
+  try {
+    const resp = await apiFetch('/ai/api/lab/quote/prices', {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ item_id: row.item_id, item_name: row.item_name, currency: priceCurrency.value, unit_price: Number(row.unit_price || 0), active: true }),
+    })
+    const json = await resp.json().catch(() => ({}))
+    if (!resp.ok || json?.ok === false) throw new Error(json?.msg || '價格儲存失敗')
+  } catch (e) {
+    console.error('[lab_quote_manage] price save error:', e)
+  } finally {
+    row.saving = false
+  }
+}
+
+async function togglePriceSettings() {
+  showPriceSettings.value = !showPriceSettings.value
+  if (showPriceSettings.value) await loadPriceSettings()
 }
 
 async function reload() {
@@ -249,6 +353,9 @@ onMounted(() => {
   height: calc(100vh - 220px);
   overflow: auto;
 }
+
+.price-scroll{ max-height: 360px; height: auto; }
+.price-input{ width: 150px; height: 36px; padding: 0 10px; border: 1px solid rgba(15,23,42,.14); border-radius: 8px; }
 
 .grid-table{
   border-collapse: separate;

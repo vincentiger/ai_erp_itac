@@ -36,6 +36,7 @@ from flask_cors import CORS
 from flask_socketio import SocketIO, emit  # type: ignore
 from werkzeug.exceptions import HTTPException
 from utils.error_notify import build_payload, exception_payload, notify_webhook
+from utils.login_notify import notify_login_async
 
 # ✅ HTTP routes (Blueprints) —— 一定要在這裡 import，否則 order_bp 會未定義
 from routes.order import order_bp
@@ -137,6 +138,24 @@ def create_app():
     app.json = ERPJSONProvider(app)
     app.config["SECRET_KEY"] = os.getenv("SECRET_KEY", "erp_secret")
     app.config["GET_DB_CONN"] = get_db_conn
+
+    @app.after_request
+    def notify_successful_login(response):
+        # Central hook also covers the compiled realtime route used by customer runtime.
+        if request.path.rstrip("/") in {"/api/rt/login", "/ai/api/rt/login"} and response.status_code == 200:
+            try:
+                payload = response.get_json(silent=True) or {}
+                user = payload.get("user") if payload.get("ok") else None
+                if isinstance(user, dict) and user.get("account"):
+                    notify_login_async(
+                        user,
+                        remote_addr=request.headers.get("X-Forwarded-For") or request.remote_addr or "",
+                        user_agent=request.headers.get("User-Agent") or "",
+                        logger=logger,
+                    )
+            except Exception:
+                logger.exception("login notification hook failed")
+        return response
     app.config.setdefault("JWT_TOKEN_LOCATION", ["headers", "cookies"])
     app.config.setdefault("JWT_COOKIE_CSRF_PROTECT", False)
     app.config.setdefault("JWT_COOKIE_SECURE", False)

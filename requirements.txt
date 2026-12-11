@@ -8,3 +8,4 @@ pyodbc
 python-dotenv
 waitress
 python-docx
+# Login email notifications use Python standard-library SMTP; no extra package is required.

@@ -225,7 +225,7 @@ echo.
 echo [4/5] Deploy files to installed root...
 robocopy "%STAGING_DIR%" "%ROOT%" /E /R:1 /W:1 ^
     /XD ".git" "release" "logs" "node_modules" "dist" "build" "__pycache__" ".venv" ".venv_local" ^
-    /XF ".env" "release.zip" "*.pyc" "*.pyo" "*.log" "*.bak" >> "%LOG_FILE%" 2>&1
+    /XF ".env" "release.zip" "*.pyo" "*.log" "*.bak" >> "%LOG_FILE%" 2>&1
 set "ROBOCOPY_EXIT=%ERRORLEVEL%"
 >> "%LOG_FILE%" echo deployment robocopy exit=!ROBOCOPY_EXIT!
 if errorlevel 8 (
@@ -266,40 +266,48 @@ if exist "%ROOT%\backend\routes\__pycache__\realtime*.pyc" (
     >> "%LOG_FILE%" echo removed stale backend\routes\__pycache__\realtime*.pyc
 )
 
+echo [4/5] Remove stale mechanical test compiled module...
+if exist "%ROOT%\backend\routes\lab_mech.cp310-win_amd64.pyd" (
+    del /f /q "%ROOT%\backend\routes\lab_mech.cp310-win_amd64.pyd" >nul 2>&1
+    >> "%LOG_FILE%" echo removed stale backend\routes\lab_mech.cp310-win_amd64.pyd
+)
+
 echo.
 echo [4/5] Apply SQL migrations...
-set "MIGRATION_PY="
-if exist "%ROOT%\backend\venv\Scripts\python.exe" set "MIGRATION_PY=%ROOT%\backend\venv\Scripts\python.exe"
-if not defined MIGRATION_PY if exist "%ROOT%\.venv_local\Scripts\python.exe" set "MIGRATION_PY=%ROOT%\.venv_local\Scripts\python.exe"
-if not defined MIGRATION_PY if exist "%ROOT%\.venv\Scripts\python.exe" set "MIGRATION_PY=%ROOT%\.venv\Scripts\python.exe"
-if not defined MIGRATION_PY if exist "%ROOT%\venv\Scripts\python.exe" set "MIGRATION_PY=%ROOT%\venv\Scripts\python.exe"
-if not defined MIGRATION_PY (
-    where py >nul 2>&1
-    if not errorlevel 1 (
-        set "MIGRATION_PY=py -3"
+set "MIGRATION_SCRIPT=%ROOT%\backend\tools\apply_sql_updates.py"
+if not exist "%MIGRATION_SCRIPT%" (
+    echo [INFO] No customer SQL migration runner; skipping SQL migrations.
+    >> "%LOG_FILE%" echo sql migrations skipped: runner not included in runtime package
+) else (
+    set "MIGRATION_PY="
+    if exist "%ROOT%\backend\venv\Scripts\python.exe" set "MIGRATION_PY=%ROOT%\backend\venv\Scripts\python.exe"
+    if not defined MIGRATION_PY if exist "%ROOT%\.venv_local\Scripts\python.exe" set "MIGRATION_PY=%ROOT%\.venv_local\Scripts\python.exe"
+    if not defined MIGRATION_PY if exist "%ROOT%\.venv\Scripts\python.exe" set "MIGRATION_PY=%ROOT%\.venv\Scripts\python.exe"
+    if not defined MIGRATION_PY if exist "%ROOT%\venv\Scripts\python.exe" set "MIGRATION_PY=%ROOT%\venv\Scripts\python.exe"
+    if not defined MIGRATION_PY (
+        where py >nul 2>&1
+        if not errorlevel 1 set "MIGRATION_PY=py -3"
     )
-)
-if not defined MIGRATION_PY (
-    where python >nul 2>&1
-    if not errorlevel 1 (
-        set "MIGRATION_PY=python"
+    if not defined MIGRATION_PY (
+        where python >nul 2>&1
+        if not errorlevel 1 set "MIGRATION_PY=python"
     )
+    if not defined MIGRATION_PY (
+        echo [ERROR] Python not found for SQL migrations.
+        >> "%LOG_FILE%" echo sql migrations failed: python not found
+        pause
+        exit /b 1
+    )
+    >> "%LOG_FILE%" echo apply migrations using !MIGRATION_PY!
+    call !MIGRATION_PY! "%MIGRATION_SCRIPT%"
+    if errorlevel 1 (
+        echo [ERROR] SQL migrations failed.
+        >> "%LOG_FILE%" echo sql migrations failed
+        pause
+        exit /b 1
+    )
+    >> "%LOG_FILE%" echo sql migrations complete
 )
-if not defined MIGRATION_PY (
-    echo [ERROR] Python not found for SQL migrations.
-    >> "%LOG_FILE%" echo sql migrations skipped: python not found
-    pause
-    exit /b 1
-)
->> "%LOG_FILE%" echo apply migrations using !MIGRATION_PY!
-call !MIGRATION_PY! "%ROOT%\backend\tools\apply_sql_updates.py"
-if errorlevel 1 (
-    echo [ERROR] SQL migrations failed.
-    >> "%LOG_FILE%" echo sql migrations failed
-    pause
-    exit /b 1
-)
->> "%LOG_FILE%" echo sql migrations complete
 
 echo.
 echo [5/5] Cleanup staging...

@@ -46,6 +46,13 @@ def safe_open_docx(path: str) -> Document:
 def resolve_mech_template_path(docx_name: str, uploads_base: str) -> Dict[str, Any]:
     docx_name = os.path.basename((docx_name or "").strip())
     docx_path = os.path.join(uploads_base, "templates", docx_name)
+    # 客戶舊資料可能仍使用固定名稱；若固定名稱不存在，採用現行機械性質模板。
+    if not os.path.exists(docx_path) and docx_name == "lab_mech_template.docx":
+        fallback_name = "QET-01-01.docx"
+        fallback_path = os.path.join(uploads_base, "templates", fallback_name)
+        if os.path.exists(fallback_path):
+            docx_name = fallback_name
+            docx_path = fallback_path
     return {
         "docx_name": docx_name,
         "base": uploads_base,
@@ -89,7 +96,7 @@ def fill_mech_docx_tables(doc: Document, report: Dict[str, Any]):
     for table in doc.tables:
         if items_by_code.get("core_hardness"):
             _fill_hardness_block(table, items_by_code["core_hardness"])
-        elif items_by_code.get("surface_hardness"):
+        if items_by_code.get("surface_hardness"):
             _fill_hardness_block(table, items_by_code["surface_hardness"])
 
         if items_by_code.get("decarb"):
@@ -243,6 +250,31 @@ def _set_multiline_cell(cell, lines: List[str]):
             run.add_break()
 
 
+def _prepare_section_output(table, start_ri: int, keyword: str):
+    """找不到空白資料格時，退回使用包含區塊標題的合併儲存格。"""
+    for rr in range(start_ri + 1, min(len(table.rows), start_ri + 8)):
+        for cell in _row_unique_cells(table.rows[rr]):
+            if _norm_text(cell.text) == "":
+                return cell, False
+
+    for cell in _row_unique_cells(table.rows[start_ri]):
+        if keyword in _norm_text(cell.text):
+            return cell, True
+    return None, False
+
+
+def _start_section_writer(cell, append_existing: bool):
+    existing = cell.text if append_existing else ""
+    cell.text = ""
+    p = cell.paragraphs[0]
+    if existing.strip():
+        run = p.add_run(existing)
+        _apply_default_run_font(run)
+        run.add_break()
+        run.add_break()
+    return p
+
+
 def _fill_basic_header_tables(doc: Document, report: Dict[str, Any]):
     for table in doc.tables:
         _set_by_label(table, "委託編號", report.get("report_no"))
@@ -315,21 +347,11 @@ def _fill_hardness_block(table, item: Dict[str, Any]):
     method_code = (item.get("method_code") or "").strip()
     inspection_method = (item.get("inspection_method") or "").strip()
 
-    target_cell = None
-    for rr in range(start_ri + 1, min(len(table.rows), start_ri + 8)):
-        cells = _row_unique_cells(table.rows[rr])
-        for c in cells:
-            if _norm_text(c.text) == "":
-                target_cell = c
-                break
-        if target_cell:
-            break
-
-    if not target_cell:
+    target_cell, append_existing = _prepare_section_output(table, start_ri, "一．硬度測試")
+    if target_cell is None:
         return False
 
-    target_cell.text = ""
-    p = target_cell.paragraphs[0]
+    p = _start_section_writer(target_cell, append_existing)
 
     def add_line(line: str, red: bool = False):
         run = p.add_run(line)
@@ -379,21 +401,11 @@ def _fill_decarb_block(table, item: Dict[str, Any]):
     if not rows:
         return False
 
-    target_cell = None
-    for rr in range(start_ri + 1, min(len(table.rows), start_ri + 8)):
-        cells = _row_unique_cells(table.rows[rr])
-        for c in cells:
-            if _norm_text(c.text) == "":
-                target_cell = c
-                break
-        if target_cell:
-            break
-
-    if not target_cell:
+    target_cell, append_existing = _prepare_section_output(table, start_ri, "四．脫碳層測試")
+    if target_cell is None:
         return False
 
-    target_cell.text = ""
-    p = target_cell.paragraphs[0]
+    p = _start_section_writer(target_cell, append_existing)
 
     def add_line(line: str, red: bool = False):
         run = p.add_run(line)
@@ -440,21 +452,11 @@ def _fill_salt_spray_block(table, item: Dict[str, Any]):
                 txt = txt.replace("□紅鏽", "☑紅鏽")
             c.text = txt
 
-    target_cell = None
-    for rr in range(start_ri + 1, min(len(table.rows), start_ri + 8)):
-        cells = _row_unique_cells(table.rows[rr])
-        for c in cells:
-            if _norm_text(c.text) == "":
-                target_cell = c
-                break
-        if target_cell:
-            break
-
-    if not target_cell:
+    target_cell, append_existing = _prepare_section_output(table, start_ri, "九．鹽霧測試")
+    if target_cell is None:
         return False
 
-    target_cell.text = ""
-    p = target_cell.paragraphs[0]
+    p = _start_section_writer(target_cell, append_existing)
 
     def add_line(line: str, red: bool = False):
         run = p.add_run(line)
@@ -484,21 +486,11 @@ def _fill_hydrogen_block(table, item: Dict[str, Any]):
     rows = item.get("rows", []) or []
     d = item.get("data") or {}
 
-    target_cell = None
-    for rr in range(start_ri + 1, min(len(table.rows), start_ri + 8)):
-        cells = _row_unique_cells(table.rows[rr])
-        for c in cells:
-            if _norm_text(c.text) == "":
-                target_cell = c
-                break
-        if target_cell:
-            break
-
-    if not target_cell:
+    target_cell, append_existing = _prepare_section_output(table, start_ri, "六．氫脆測試")
+    if target_cell is None:
         return False
 
-    target_cell.text = ""
-    p = target_cell.paragraphs[0]
+    p = _start_section_writer(target_cell, append_existing)
 
     def add_line(line: str, red: bool = False):
         run = p.add_run(line)

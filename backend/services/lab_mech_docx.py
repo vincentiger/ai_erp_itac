@@ -268,8 +268,12 @@ def _prepare_section_output(table, start_ri: int, keyword: str):
 
 def _start_section_writer(cell, append_existing: bool):
     if append_existing:
-        # 不要使用 cell.text = ""：那會刪除模板原有的 run、字型、段落及
-        # 合併儲存格格式。資料直接新增到原區塊最後一個段落之後。
+        # 使用模板原本預留的最後一個空白段落，不新增段落。新增段落會讓
+        # Word 重新計算固定高度的合併儲存格，造成整頁版面跑掉。
+        for paragraph in reversed(cell.paragraphs):
+            if not paragraph.text.strip():
+                return paragraph
+        # 沒有預留段落的舊模板才退回新增；正常 QET 模板不會走到這裡。
         return cell.add_paragraph()
 
     cell.text = ""

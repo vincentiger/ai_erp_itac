@@ -1088,6 +1088,13 @@ def _normalize_report_no(value: Any) -> str:
     return text
 
 
+def _safe_docx_filename(value: Any, fallback: str) -> str:
+    """將委託單編號轉成可在 Windows 儲存的 DOCX 檔名。"""
+    text = str(value or "").strip()
+    text = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", text).strip(" .")
+    return (text or fallback)[:150] + ".docx"
+
+
 def _salt_spray_dual_judge(payload: Dict[str, Any]) -> Dict[str, Any]:
     actual_hours = _decimal_or_none(payload.get("actual_hours"))
     spec_hours = _decimal_or_none(payload.get("spec_hours"))
@@ -1635,7 +1642,12 @@ def _build_docx_for_report(report_id: int) -> Dict[str, Any]:
     out_dir = os.path.join(r["base"], "exports")
     os.makedirs(out_dir, exist_ok=True)
 
-    out_path = os.path.join(out_dir, f"{export_id}.docx")
+    # 實體檔名使用委託單編號；export_id 仍保留作為下載路由與資料庫主鍵。
+    export_name = _safe_docx_filename(
+        report.get("entrust_no") or report.get("report_no"),
+        export_id,
+    )
+    out_path = os.path.join(out_dir, export_name)
     doc.save(out_path)
 
     cn = get_db_conn()
@@ -2396,7 +2408,11 @@ def export_docx_download(export_id: str):
                 if not file_path or not os.path.exists(file_path):
                     return jsonify({"ok": False, "msg": "export file missing", "file_path": file_path}), 404
 
-                resp = send_file(file_path, as_attachment=True, download_name=f"{export_id}.docx")
+                resp = send_file(
+                    file_path,
+                    as_attachment=True,
+                    download_name=os.path.basename(file_path),
+                )
                 resp.headers["Cache-Control"] = "no-store"
                 resp.headers["X-Content-Type-Options"] = "nosniff"
                 return resp

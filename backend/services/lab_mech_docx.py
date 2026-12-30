@@ -267,15 +267,13 @@ def _prepare_section_output(table, start_ri: int, keyword: str):
 
 
 def _start_section_writer(cell, append_existing: bool):
-    existing = cell.text if append_existing else ""
+    if append_existing:
+        # 不要使用 cell.text = ""：那會刪除模板原有的 run、字型、段落及
+        # 合併儲存格格式。資料直接新增到原區塊最後一個段落之後。
+        return cell.add_paragraph()
+
     cell.text = ""
-    p = cell.paragraphs[0]
-    if existing.strip():
-        run = p.add_run(existing)
-        _apply_default_run_font(run)
-        run.add_break()
-        run.add_break()
-    return p
+    return cell.paragraphs[0]
 
 
 def _fill_basic_header_tables(doc: Document, report: Dict[str, Any]):

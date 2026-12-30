@@ -271,6 +271,10 @@ if exist "%ROOT%\backend\routes\lab_mech.cp310-win_amd64.pyd" (
     del /f /q "%ROOT%\backend\routes\lab_mech.cp310-win_amd64.pyd" >nul 2>&1
     >> "%LOG_FILE%" echo removed stale backend\routes\lab_mech.cp310-win_amd64.pyd
 )
+if exist "%ROOT%\backend\services\lab_mech_docx.cp310-win_amd64.pyd" (
+    del /f /q "%ROOT%\backend\services\lab_mech_docx.cp310-win_amd64.pyd" >nul 2>&1
+    >> "%LOG_FILE%" echo removed stale backend\services\lab_mech_docx.cp310-win_amd64.pyd
+)
 
 echo.
 echo [4/5] Apply SQL migrations...

@@ -251,15 +251,18 @@ def _set_multiline_cell(cell, lines: List[str]):
 
 
 def _prepare_section_output(table, start_ri: int, keyword: str):
-    """找不到空白資料格時，退回使用包含區塊標題的合併儲存格。"""
+    """將資料寫入檢查項目的大型合併儲存格，避免落到頁尾小空白列。"""
+    # QET-01-01 的空白列是頁尾/簽核用，只有約 0.23 cm 高；寫入多行資料
+    # 會造成整份 Word 版面被撐開。檢查項目本身的合併儲存格才是預留區域。
+    for cell in _row_unique_cells(table.rows[start_ri]):
+        if keyword in _norm_text(cell.text):
+            return cell, True
+
+    # 其他客戶模板若沒有標題儲存格，才退回尋找後續空白格。
     for rr in range(start_ri + 1, min(len(table.rows), start_ri + 8)):
         for cell in _row_unique_cells(table.rows[rr]):
             if _norm_text(cell.text) == "":
                 return cell, False
-
-    for cell in _row_unique_cells(table.rows[start_ri]):
-        if keyword in _norm_text(cell.text):
-            return cell, True
     return None, False
 
 

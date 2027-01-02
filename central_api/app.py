@@ -12,7 +12,11 @@ from flask import Flask, jsonify, request, send_file
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 BACKEND_DIR = ROOT_DIR / "backend"
-DEFAULT_TEMPLATE_DIR = ROOT_DIR / "uploads" / "templates"
+DEFAULT_TEMPLATE_DIR = (
+    ROOT_DIR / "templates"
+    if (ROOT_DIR / "templates").is_dir()
+    else ROOT_DIR / "uploads" / "templates"
+)
 DEFAULT_OUTPUT_DIR = ROOT_DIR / "central_api" / "outputs"
 
 if str(BACKEND_DIR) not in sys.path:
